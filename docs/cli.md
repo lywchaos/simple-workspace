@@ -12,6 +12,7 @@ node src/cli.ts adopt --name auth
 node src/cli.ts clone auth api
 node src/cli.ts start auth
 node src/cli.ts status auth --json
+node src/cli.ts list --json
 node src/cli.ts done auth
 node src/cli.ts cancel auth
 ```
@@ -27,7 +28,8 @@ MVP 要求 Node.js 22.18+ 和 Git 2.29+，没有运行时依赖。
 | `sw create` | `<task> [--base <ref>]` | 默认从当前 HEAD 创建主仓库 worktree 和状态文件，也可指定 base；不预先 clone 子仓库；已有合法 create workspace 时幂等返回 |
 | `sw adopt` | `[path] [--name <task>]` | 登记已有 linked worktree；path 可指向 worktree 内任意目录并解析到根目录；不创建、不删除 primary；同一 primary 已登记时幂等返回 |
 | `sw clone` | `<task> <repo> [--ref <branch>]` | 按需 clone manifest 中的仓库、创建任务分支并加入 workspace；仓库已加入时幂等返回，即使 manifest 已移除；`done`/`canceled` 后拒绝 |
-| `sw status` | `[task]` | 查询一个或全部 workspace |
+| `sw status` | `[task]` | 查询当前 manifest 下的一个或全部 workspace |
+| `sw list` | 无 | 读取全局 registry，跨仓库列出 workspace；不要求当前目录是 Git 仓库 |
 | `sw start` | `<task>` | `created → active` |
 | `sw done` | `<task>` | `active → done` |
 | `sw cancel` | `<task>` | `created|active → canceled` |
@@ -69,6 +71,7 @@ JSON 成功格式：
 | `adopt` | `{ "workspace": <status 中的 workspace 对象>, "adopted": boolean }` |
 | `clone` | `{ "workspace": <status 中的 workspace 对象>, "cloned": boolean }` |
 | `start`、`done`、`cancel` | `{ "workspace": { "task", "path", "status", "updatedAt" } }`，不包含 repos |
+| `list` | `{ "workspaces": [<registry entry + sidecar summary>] }` |
 
 JSON 错误格式：
 
@@ -93,6 +96,18 @@ JSON 错误格式：
 ## 错误码
 
 `usage_error`、`not_in_git_repo`、`manifest_not_found`、`invalid_manifest`、`invalid_task`、`invalid_ref`、`repo_exists`、`repo_not_found`、`workspace_exists`、`workspace_not_found`、`invalid_state`、`invalid_transition`、`branch_exists`、`git_error`、`io_error`、`rollback_failed`。
+
+## Primary symlink 视图
+
+create/adopt 后，primary 内会维护 `.simple-workspace/repos` 和 `.simple-workspace/state.json` symlink，指向 workspaceRoot 中的 canonical 数据。`.simple-workspace/.gitignore` 忽略视图内容，不污染 primary Git status。
+
+删除 primary 只会删除 symlink，canonical 子仓库和 state 保留。已有但不是 simple-workspace 管理的 `.simple-workspace/` 目录会被拒绝覆盖。
+
+## 全局 registry
+
+`sw list` 读取 `~/.simple-workspace/registry.json`，可用 `SIMPLE_WORKSPACE_HOME` 覆盖默认目录。registry 只记录发现信息，sidecar 仍是状态唯一来源。sidecar 丢失或损坏时返回 `stale:true` 条目。
+
+完整契约见 [registry.md](registry.md)。
 
 ## 安全边界
 

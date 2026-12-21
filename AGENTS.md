@@ -23,5 +23,6 @@ simple-workspace 只解决一个问题：当多个 Git 仓库需要协同演进�
 
 - MVP 实现 manifest、workspace 布局、四状态状态机和最小 CLI。
 - 内置 agent skill 覆盖创建、adopt 已有 worktree、按需 clone、查询与显式生命周期命令。
+- primary 内维护 `.simple-workspace` symlink 视图，global registry 用于跨仓库发现 workspace。
 - 暂不实现自动清理策略。
 - 暂不引入 submodule 兼容层。

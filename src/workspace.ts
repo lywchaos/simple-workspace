@@ -36,6 +36,8 @@ import {
   resolveWorkspaceRoot,
   writeJsonAtomic,
 } from './manifest.ts';
+import { ensurePrimaryView } from './primary-view.ts';
+import { makeRegistryEntry, upsertRegistryEntry } from './registry.ts';
 import { applyTransition, canTransition, isWorkspaceStatus } from './state-machine.ts';
 import type {
   Manifest,
@@ -352,6 +354,16 @@ function getWorkspaceDirectory(workspaceRoot: string, task: string): string {
   return path.join(workspaceRoot, task);
 }
 
+function ensureCanonicalRepos(workspaceDirectory: string): void {
+  const reposDirectory = path.join(workspaceDirectory, 'repos');
+  mkdirSync(reposDirectory, { recursive: true });
+  assertRealpathWithinWorkspace(workspaceDirectory, reposDirectory);
+}
+
+function registerWorkspace(mainRepoRoot: string, workspaceDirectory: string, task: string): void {
+  upsertRegistryEntry(makeRegistryEntry(mainRepoRoot, task, workspaceDirectory));
+}
+
 function loadWorkspace(
   workspaceRoot: string,
   task: string,
@@ -403,7 +415,11 @@ export function createWorkspace(
       }
       throw error;
     }
-    return { workspace: buildWorkspaceEntry(finalDirectory, state), created: false };
+    const workspace = buildWorkspaceEntry(finalDirectory, state);
+    ensureCanonicalRepos(finalDirectory);
+    ensurePrimaryView(path.join(finalDirectory, 'main'), finalDirectory);
+    registerWorkspace(mainRepoRoot, finalDirectory, task);
+    return { workspace, created: false };
   }
 
   const branch = `ws/${task}/main`;
@@ -444,7 +460,11 @@ export function createWorkspace(
     published = true;
     ensureWorktreeRegistered(mainRepoRoot, path.join(finalDirectory, 'main'));
     const publishedState = readState(finalDirectory, task);
-    return { workspace: buildWorkspaceEntry(finalDirectory, publishedState), created: true };
+    const workspace = buildWorkspaceEntry(finalDirectory, publishedState);
+    ensureCanonicalRepos(finalDirectory);
+    ensurePrimaryView(path.join(finalDirectory, 'main'), finalDirectory);
+    registerWorkspace(mainRepoRoot, finalDirectory, task);
+    return { workspace, created: true };
   } catch (error) {
     const original = toSwError(error);
     let recoveryPath = published ? finalDirectory : temporaryDirectory;
@@ -549,7 +569,11 @@ export function adoptWorkspace(
       }
       throw error;
     }
-    return { workspace: buildWorkspaceEntry(finalDirectory, state), adopted: false };
+    const workspace = buildWorkspaceEntry(finalDirectory, state);
+    ensureCanonicalRepos(finalDirectory);
+    ensurePrimaryView(record.path, finalDirectory);
+    registerWorkspace(mainRepoRoot, finalDirectory, taskName);
+    return { workspace, adopted: false };
   }
 
   const existing = findAdoptedWorkspace(workspaceRoot, record.path);
@@ -562,7 +586,11 @@ export function adoptWorkspace(
       }
       throw error;
     }
-    return { workspace: buildWorkspaceEntry(existing.directory, existing.state), adopted: false };
+    const workspace = buildWorkspaceEntry(existing.directory, existing.state);
+    ensureCanonicalRepos(existing.directory);
+    ensurePrimaryView(record.path, existing.directory);
+    registerWorkspace(mainRepoRoot, existing.directory, existing.state.task);
+    return { workspace, adopted: false };
   }
 
   const rootExisted = pathExists(workspaceRoot);
@@ -590,6 +618,7 @@ export function adoptWorkspace(
     }],
   };
   let published = false;
+  let primaryViewCleanup: (() => void) | undefined;
   try {
     mkdirSync(path.join(temporaryDirectory, STATE_DIRECTORY));
     writeState(temporaryDirectory, state, taskName);
@@ -597,11 +626,19 @@ export function adoptWorkspace(
     published = true;
     requireWorktreeRegistration(mainRepoRoot, record.path);
     const publishedState = readState(finalDirectory, taskName);
-    return { workspace: buildWorkspaceEntry(finalDirectory, publishedState), adopted: true };
+    const workspace = buildWorkspaceEntry(finalDirectory, publishedState);
+    ensureCanonicalRepos(finalDirectory);
+    primaryViewCleanup = ensurePrimaryView(record.path, finalDirectory).cleanup;
+    registerWorkspace(mainRepoRoot, finalDirectory, taskName);
+    return { workspace, adopted: true };
   } catch (error) {
     const original = toSwError(error);
     let recoveryPath = published ? finalDirectory : temporaryDirectory;
     try {
+      if (primaryViewCleanup !== undefined) {
+        primaryViewCleanup();
+        primaryViewCleanup = undefined;
+      }
       if (published) {
         renameSync(finalDirectory, temporaryDirectory);
         recoveryPath = temporaryDirectory;
@@ -724,6 +761,13 @@ export function cloneRepoIntoWorkspace(
     }
     throw original;
   }
+}
+
+export function readWorkspaceState(
+  workspaceDirectory: string,
+  checkRepoPaths = true,
+): WorkspaceState {
+  return readState(workspaceDirectory, path.basename(workspaceDirectory), checkRepoPaths);
 }
 
 export function getStatus(mainRepoRoot: string, manifest: Manifest, task?: string): StatusData {

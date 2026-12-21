@@ -76,3 +76,28 @@ export interface WorkspaceSummary {
   status: WorkspaceStatus;
   updatedAt: string;
 }
+
+export interface RegistryEntry {
+  id: string;
+  task: string;
+  path: string;
+  mainRepoRoot: string;
+}
+
+export interface Registry {
+  version: 1;
+  workspaces: RegistryEntry[];
+}
+
+export interface ListEntry extends RegistryEntry {
+  mode: WorkspaceMode | null;
+  status: WorkspaceStatus | null;
+  primaryPath: string | null;
+  updatedAt: string | null;
+  stale: boolean;
+  error?: { code: string; message: string };
+}
+
+export interface ListData {
+  workspaces: ListEntry[];
+}

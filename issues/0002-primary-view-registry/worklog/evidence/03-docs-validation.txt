@@ -1,0 +1,12 @@
+Commands:
+  validate-doc.ts issue issues/0002-primary-view-registry/issue.md
+  validate-doc.ts human-intent issues/0002-primary-view-registry/human-intent.md
+  validate-doc.ts proposal issues/0002-primary-view-registry/proposal.md
+  validate-doc.ts design issues/0002-primary-view-registry/design.md
+  validate-doc.ts plan issues/0002-primary-view-registry/plan.md
+  sync-index.ts --check
+  git diff --check
+
+Time: 2026-12-21 19:02 CST
+Result: all exit 0
+Output: all managed documents valid; issues/README.md is up to date.

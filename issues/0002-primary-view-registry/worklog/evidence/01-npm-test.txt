@@ -1,0 +1,13 @@
+Command: npm test
+Working directory: /Users/liangyuanwei/workspace/simple-workspace
+Time: 2026-12-21 19:02 CST
+Environment: Node v24.3.0, npm 11.4.2, Git 2.56.0, macOS arm64
+
+Result: exit 0
+Tests: 61
+Pass: 61
+Fail: 0
+Skipped: 0
+Duration: 46.134s
+
+Coverage includes primary symlink view, registry schema/upsert/list, stale identity mismatch, exact rollback, marker ownership, non-Git list, and all issue 0001 regressions.

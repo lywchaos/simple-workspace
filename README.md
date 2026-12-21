@@ -22,6 +22,7 @@ sw adopt --name auth
 sw clone auth api
 sw start auth
 sw status auth --json
+sw list --json
 ```
 
 也可以不链接全局命令，直接运行 `node src/cli.ts`。
@@ -42,7 +43,7 @@ create 模式执行 `sw clone auth api` 后，布局才是：
 
 主仓库使用 `ws/auth/main` 分支，子仓库使用 `ws/auth/api` 分支。子仓库按需 clone，与主 worktree 是兄弟目录，不使用 submodule。
 
-adopt 模式不在 workspace 目录内创建 `main/`，而是把已有 worktree 的绝对路径写入 state。子仓库和 state 仍保存在 workspaceRoot，避免外部工具删除 primary 时误删。
+adopt 模式不在 workspace 目录内创建 `main/`，而是把已有 worktree 的绝对路径写入 state。canonical 子仓库和 state 仍保存在 workspaceRoot，primary 内通过 `.simple-workspace/repos` 和 `.simple-workspace/state.json` symlink 视图访问，agent 可以直接在当前 worktree 内协同开发。
 
 子仓库起始分支按 `sw clone --ref`、manifest 的 `ref`、remote 默认分支的顺序选择。
 
@@ -55,7 +56,7 @@ sw cancel auth
 
 `done` 只表达用户意图，不要求已提交、已合并或工作树干净。MVP 不实现清理、归档、保留期或自动删除。
 
-完整命令、JSON 格式和退出码见 [CLI 契约](docs/cli.md)。Manifest 与布局见 [workspace manifest](docs/workspace-manifest.md)，状态机见 [状态机设计](docs/workspace-state-machine.md)。
+完整命令、JSON 格式和退出码见 [CLI 契约](docs/cli.md)。Manifest 与布局见 [workspace manifest](docs/workspace-manifest.md)，状态机见 [状态机设计](docs/workspace-state-machine.md)，全局发现见 [registry](docs/registry.md)。
 
 ## Agent 工作流
 

@@ -5,12 +5,13 @@ import { pathToFileURL } from 'node:url';
 import { SwError, toSwError } from './errors.ts';
 import { findMainRepoRoot } from './git.ts';
 import { addRepoToManifest, initManifest, readManifest } from './manifest.ts';
-import type { WorkspaceStatus } from './types.ts';
-import { adoptWorkspace, cloneRepoIntoWorkspace, createWorkspace, getStatus, transitionWorkspace } from './workspace.ts';
+import { readRegistry } from './registry.ts';
+import type { ListData, ListEntry, WorkspaceStatus } from './types.ts';
+import { adoptWorkspace, cloneRepoIntoWorkspace, createWorkspace, getStatus, readWorkspaceState, transitionWorkspace } from './workspace.ts';
 
 const VERSION = '0.1.0';
 
-type CommandName = 'init' | 'add' | 'create' | 'adopt' | 'clone' | 'status' | 'start' | 'done' | 'cancel';
+type CommandName = 'init' | 'add' | 'create' | 'adopt' | 'clone' | 'status' | 'list' | 'start' | 'done' | 'cancel';
 
 interface ParsedCommand {
   command: CommandName;
@@ -25,6 +26,7 @@ const COMMAND_USAGE: Record<CommandName, string> = {
   adopt: 'adopt [path] [--name <task>]',
   clone: 'clone <task> <repo> [--ref <branch>]',
   status: 'status [task]',
+  list: 'list',
   start: 'start <task>',
   done: 'done <task>',
   cancel: 'cancel <task>',
@@ -37,6 +39,7 @@ const ALLOWED_OPTIONS: Record<CommandName, ReadonlySet<string>> = {
   adopt: new Set(['--name']),
   clone: new Set(['--ref']),
   status: new Set(),
+  list: new Set(),
   start: new Set(),
   done: new Set(),
   cancel: new Set(),
@@ -49,6 +52,7 @@ const POSITIONAL_COUNTS: Record<CommandName, readonly [number, number]> = {
   adopt: [0, 1],
   clone: [2, 2],
   status: [0, 1],
+  list: [0, 0],
   start: [1, 1],
   done: [1, 1],
   cancel: [1, 1],
@@ -121,6 +125,58 @@ function writeStatusText(stream: NodeJS.WriteStream, workspaces: ReturnType<type
   }
 }
 
+function listWorkspaces(): ListData {
+  const registry = readRegistry();
+  const workspaces: ListEntry[] = registry.workspaces.map((entry) => {
+    try {
+      const state = readWorkspaceState(entry.path, false);
+      if (state.task !== entry.task) {
+        throw new SwError('invalid_state', `registry task ${entry.task} does not match sidecar task ${state.task}`);
+      }
+      const primary = state.repos.find((repo) => repo.role === 'primary');
+      const primaryPath = primary === undefined
+        ? null
+        : path.isAbsolute(primary.path) ? primary.path : path.join(entry.path, primary.path);
+      return {
+        ...entry,
+        mode: state.mode,
+        status: state.status,
+        primaryPath,
+        updatedAt: state.updatedAt,
+        stale: false,
+      };
+    } catch (error) {
+      const staleError = toSwError(error);
+      return {
+        ...entry,
+        mode: null,
+        status: null,
+        primaryPath: null,
+        updatedAt: null,
+        stale: true,
+        error: { code: staleError.code, message: staleError.message },
+      };
+    }
+  });
+  workspaces.sort((left, right) =>
+    left.task.localeCompare(right.task) ||
+    left.mainRepoRoot.localeCompare(right.mainRepoRoot) ||
+    left.path.localeCompare(right.path),
+  );
+  return { workspaces };
+}
+
+function writeListText(stream: NodeJS.WriteStream, workspaces: ListEntry[]): void {
+  if (workspaces.length === 0) {
+    stream.write('No workspaces.\n');
+    return;
+  }
+  for (const workspace of workspaces) {
+    const suffix = workspace.stale ? `stale\t${workspace.error?.code ?? 'invalid_state'}: ${workspace.error?.message ?? ''}` : 'ok';
+    stream.write(`${workspace.task}\t${workspace.mode ?? '-'}\t${workspace.status ?? '-'}\t${workspace.primaryPath ?? '-'}\t${suffix}\n`);
+  }
+}
+
 export function main(
   args: string[],
   cwd: string = process.cwd(),
@@ -140,6 +196,12 @@ export function main(
       return 0;
     }
     const parsed = parseCommand(filtered);
+    if (parsed.command === 'list') {
+      const result = listWorkspaces();
+      if (json) writeJson(stdout, { ok: true, data: result });
+      else writeListText(stdout, result.workspaces);
+      return 0;
+    }
     const mainRepoRoot = findMainRepoRoot(cwd);
     let data: unknown;
     let text: string;

@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -16,19 +17,30 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import test, { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { buildGitEnvironment } from '../src/git.ts';
+import { ensurePrimaryView, removePrimaryView } from '../src/primary-view.ts';
+import { registryId } from '../src/registry.ts';
 import { resolveGitSource } from '../src/workspace.ts';
-import type { StatusData, WorkspaceState, WorkspaceStatusEntry, WorkspaceSummary } from '../src/types.ts';
+import type { ListData, StatusData, WorkspaceState, WorkspaceStatusEntry, WorkspaceSummary } from '../src/types.ts';
 
 const CLI_PATH = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+const TEST_HOME_ROOT = mkdtempSync(path.join(tmpdir(), 'simple workspace home '));
+const TEST_HOME = path.join(TEST_HOME_ROOT, 'registry-home');
+after(() => rmSync(TEST_HOME_ROOT, { recursive: true, force: true }));
 const TEST_ENV = {
   ...process.env,
+  SIMPLE_WORKSPACE_HOME: TEST_HOME,
   GIT_CONFIG_NOSYSTEM: '1',
   GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_TERMINAL_PROMPT: '0',
 };
+
+function resetTestHome(): void {
+  rmSync(TEST_HOME, { recursive: true, force: true });
+  mkdirSync(TEST_HOME, { recursive: true });
+}
 
 interface CliResult {
   status: number | null;
@@ -109,6 +121,7 @@ function commitFile(directory: string, name: string, content: string, message: s
 }
 
 function createFixture(t: test.TestContext): Fixture {
+  resetTestHome();
   const base = mkdtempSync(path.join(tmpdir(), 'simple workspace e2e '));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const main = path.join(base, 'main repo');
@@ -136,6 +149,32 @@ function repoNamed(workspace: WorkspaceStatusEntry, name: string) {
   const repo = workspace.repos.find((entry) => entry.name === name);
   assert.ok(repo !== undefined);
   return repo;
+}
+
+function primaryViewPath(primary: string): string {
+  return path.join(primary, '.simple-workspace');
+}
+
+function assertPrimaryView(primary: string, workspaceDirectory: string): void {
+  const view = primaryViewPath(primary);
+  assert.equal(lstatSync(view).isDirectory(), true);
+  assert.equal(readFileSync(path.join(view, '.gitignore'), 'utf8'), '*\n');
+  assert.equal(lstatSync(path.join(view, 'managed-by-simple-workspace')).isFile(), true);
+  assert.equal(lstatSync(path.join(view, 'repos')).isSymbolicLink(), true);
+  assert.equal(realpathSync(path.join(view, 'repos')), realpathSync(path.join(workspaceDirectory, 'repos')));
+  assert.equal(lstatSync(path.join(view, 'state.json')).isSymbolicLink(), true);
+  assert.equal(
+    realpathSync(path.join(view, 'state.json')),
+    realpathSync(path.join(workspaceDirectory, '.simple-workspace', 'state.json')),
+  );
+  assert.equal(runGit(primary, 'status', '--porcelain', '--untracked-files=all'), '');
+}
+
+function readTestRegistry(): { version: number; workspaces: Array<{ id: string; task: string; path: string; mainRepoRoot: string }> } {
+  return JSON.parse(readFileSync(path.join(TEST_HOME, 'registry.json'), 'utf8')) as {
+    version: number;
+    workspaces: Array<{ id: string; task: string; path: string; mainRepoRoot: string }>;
+  };
 }
 
 function installRepairFailureWrapper(base: string): { bin: string; marker: string; realGit: string } {
@@ -314,7 +353,7 @@ test('lazy clone lifecycle, status, idempotency, worktree repair, and dirty done
   assert.equal(created.created, true);
   assert.equal(created.workspace.status, 'created');
   assert.equal(created.workspace.repos.length, 1);
-  assert.equal(existsSync(path.join(fixture.workspaceRoot, 'auth', 'repos')), false);
+  assert.equal(existsSync(path.join(fixture.workspaceRoot, 'auth', 'repos')), true);
   assert.equal(existsSync(path.join(fixture.workspaceRoot, 'auth', 'main', 'local-only.txt')), false);
   assert.equal(runGit(path.join(fixture.workspaceRoot, 'auth', 'main'), 'status', '--porcelain'), '');
   assert.equal(
@@ -459,7 +498,7 @@ test('duplicate resources and clone failures preserve existing work and roll bac
   failure(runCli(fixture.main, 'clone', 'rollback', 'bad', '--json'), 'git_error');
   assert.deepEqual(readState(fixture, 'rollback'), before);
   assert.equal(existsSync(path.join(fixture.workspaceRoot, 'rollback', 'repos', 'bad')), false);
-  assert.deepEqual(readdirSync(path.join(fixture.workspaceRoot, 'rollback')).filter((name) => name === 'repos'), []);
+  assert.deepEqual(readdirSync(path.join(fixture.workspaceRoot, 'rollback', 'repos')), []);
 
   failure(runCli(fixture.main, 'clone', 'rollback', 'api', '--ref', 'missing-branch', '--json'), 'invalid_ref');
   assert.deepEqual(readState(fixture, 'rollback'), before);
@@ -634,7 +673,7 @@ test('adopt registers the current linked worktree and supports lazy clone idempo
   assert.equal(adopted.workspace.status, 'created');
   assert.equal(adopted.workspace.repos.length, 1);
   assert.equal(existsSync(path.join(fixture.workspaceRoot, 'auth', 'main')), false);
-  assert.equal(existsSync(path.join(fixture.workspaceRoot, 'auth', 'repos')), false);
+  assert.equal(existsSync(path.join(fixture.workspaceRoot, 'auth', 'repos')), true);
   const state = readState(fixture, 'auth');
   assert.equal(state.mode, 'adopt');
   assert.equal(state.repos[0].path, realpathSync(worktree));
@@ -1106,6 +1145,7 @@ test('clone rollback reports reposDirectory when optional parent cleanup is deni
   success(runCli(fixture.main, 'add', 'api', path.relative(fixture.main, fixture.api), '--json'));
   success(runCli(fixture.main, 'create', 'auth', '--json'));
   const before = readState(fixture, 'auth');
+  rmSync(path.join(fixture.workspaceRoot, 'auth', 'repos'), { recursive: true, force: true });
   const workspaceDirectory = path.join(fixture.workspaceRoot, 'auth');
   const stateDirectory = path.join(workspaceDirectory, '.simple-workspace');
   const wrapper = installCloneCleanupWrapper(fixture.base);
@@ -1184,4 +1224,263 @@ test('adopt primary branch and detached ref invariants reject tampering', (t) =>
   detachedState.repos[0].ref = 'deadbeef';
   writeFileSync(detachedStatePath, JSON.stringify(detachedState), 'utf8');
   failure(runCli(fixture.main, 'status', 'detached-ref', '--json'), 'invalid_state');
+});
+
+test('create maintains an ignored primary symlink view and registry entry', (t) => {
+  const fixture = createFixture(t);
+  success(runCli(fixture.main, 'init', '--json'));
+  success(runCli(fixture.main, 'add', 'api', path.relative(fixture.main, fixture.api), '--json'));
+  success(runCli(fixture.main, 'create', 'auth', '--json'));
+  const primary = path.join(fixture.workspaceRoot, 'auth', 'main');
+  const workspaceDirectory = path.join(fixture.workspaceRoot, 'auth');
+  assertPrimaryView(primary, workspaceDirectory);
+  let registry = readTestRegistry();
+  assert.equal(registry.workspaces.length, 1);
+  assert.equal(registry.workspaces[0].task, 'auth');
+  assert.equal(registry.workspaces[0].path, realpathSync(workspaceDirectory));
+  assert.equal(registry.workspaces[0].mainRepoRoot, realpathSync(fixture.main));
+
+  success(runCli(fixture.main, 'clone', 'auth', 'api', '--json'));
+  assert.equal(existsSync(path.join(primaryViewPath(primary), 'repos', 'api', 'README.md')), true);
+  assert.equal(runGit(path.join(primaryViewPath(primary), 'repos', 'api'), 'branch', '--show-current'), 'ws/auth/api');
+  success(runCli(fixture.main, 'create', 'auth', '--json'));
+  registry = readTestRegistry();
+  assert.equal(registry.workspaces.length, 1);
+  assertPrimaryView(primary, workspaceDirectory);
+});
+
+test('adopt primary view exposes clones and canonical data survives primary deletion', (t) => {
+  const fixture = createFixture(t);
+  success(runCli(fixture.main, 'init', '--json'));
+  success(runCli(fixture.main, 'add', 'api', path.relative(fixture.main, fixture.api), '--json'));
+  const primary = path.join(fixture.base, 'view-worktree');
+  addLinkedWorktree(fixture.main, primary, 'feature/view');
+  success(runCli(fixture.main, 'adopt', primary, '--name', 'auth', '--json'));
+  const workspaceDirectory = path.join(fixture.workspaceRoot, 'auth');
+  assertPrimaryView(primary, workspaceDirectory);
+  assert.equal(readTestRegistry().workspaces.length, 1);
+
+  success(runCli(fixture.main, 'clone', 'auth', 'api', '--json'));
+  assert.equal(existsSync(path.join(primaryViewPath(primary), 'repos', 'api', 'README.md')), true);
+  rmSync(primary, { recursive: true, force: true });
+  assert.equal(existsSync(primaryViewPath(primary)), false);
+  assert.equal(existsSync(path.join(workspaceDirectory, 'repos', 'api', 'README.md')), true);
+  assert.equal(existsSync(path.join(workspaceDirectory, '.simple-workspace', 'state.json')), true);
+});
+
+test('primary view rejects unmanaged directories symlink views and wrong targets', (t) => {
+  const fixture = createFixture(t);
+  success(runCli(fixture.main, 'init', '--json'));
+  const primary = path.join(fixture.base, 'conflict-worktree');
+  addLinkedWorktree(fixture.main, primary, 'feature/conflict');
+  const userView = primaryViewPath(primary);
+  mkdirSync(userView);
+  writeFileSync(path.join(userView, 'keep.txt'), 'user data\n', 'utf8');
+  failure(runCli(fixture.main, 'adopt', primary, '--name', 'auth', '--json'), 'invalid_state');
+  assert.equal(readFileSync(path.join(userView, 'keep.txt'), 'utf8'), 'user data\n');
+  assert.equal(existsSync(path.join(fixture.workspaceRoot, 'auth')), false);
+  rmSync(userView, { recursive: true, force: true });
+
+  success(runCli(fixture.main, 'adopt', primary, '--name', 'auth', '--json'));
+  const wrongTarget = path.join(fixture.base, 'wrong-target');
+  mkdirSync(wrongTarget);
+  rmSync(path.join(userView, 'repos'), { recursive: true, force: true });
+  symlinkSync(wrongTarget, path.join(userView, 'repos'), 'dir');
+  failure(runCli(fixture.main, 'adopt', primary, '--name', 'auth', '--json'), 'invalid_state');
+  assert.equal(existsSync(path.join(fixture.workspaceRoot, 'auth')), true);
+  rmSync(path.join(userView, 'repos'), { recursive: true, force: true });
+  symlinkSync(path.join(fixture.workspaceRoot, 'auth', 'repos'), path.join(userView, 'repos'), 'dir');
+
+  rmSync(userView, { recursive: true, force: true });
+  symlinkSync(wrongTarget, userView, 'dir');
+  failure(runCli(fixture.main, 'adopt', primary, '--name', 'auth', '--json'), 'invalid_state');
+});
+
+test('list works outside Git across repositories and workspace roots without duplicates', (t) => {
+  const fixture = createFixture(t);
+  const nonGit = path.join(fixture.base, 'not a repo');
+  mkdirSync(nonGit);
+  assert.deepEqual(success<ListData>(runCli(nonGit, 'list', '--json')).workspaces, []);
+  success(runCli(fixture.main, 'init', '--json'));
+  success(runCli(fixture.main, 'create', 'auth', '--json'));
+  success(runCli(fixture.main, 'create', 'auth', '--json'));
+
+  const secondMain = path.join(fixture.base, 'second main');
+  initRepo(secondMain);
+  success(runCli(secondMain, 'init', '--json'));
+  const secondManifestPath = path.join(secondMain, 'simple-workspace.json');
+  const secondManifest = JSON.parse(readFileSync(secondManifestPath, 'utf8')) as { workspaceRoot: string };
+  secondManifest.workspaceRoot = path.join(fixture.base, 'other workspaces');
+  writeFileSync(secondManifestPath, JSON.stringify(secondManifest), 'utf8');
+  success(runCli(secondMain, 'create', 'beta', '--json'));
+
+  const listed = success<ListData>(runCli(nonGit, 'list', '--json'));
+  assert.deepEqual(listed.workspaces.map((entry) => entry.task), ['auth', 'beta']);
+  assert.equal(listed.workspaces[0].mode, 'create');
+  assert.equal(listed.workspaces[0].status, 'created');
+  assert.equal(listed.workspaces[0].stale, false);
+  assert.equal(listed.workspaces[0].primaryPath, path.join(realpathSync(fixture.workspaceRoot), 'auth', 'main'));
+  assert.equal(listed.workspaces[1].primaryPath, path.join(realpathSync(path.join(fixture.base, 'other workspaces')), 'beta', 'main'));
+  assert.equal(new Set(listed.workspaces.map((entry) => entry.id)).size, 2);
+  assert.equal(readTestRegistry().workspaces.length, 2);
+  const text = runCli(nonGit, 'list');
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /auth\tcreate\tcreated/);
+  assert.match(text.stdout, /beta\tcreate\tcreated/);
+});
+
+test('list marks missing and corrupt sidecars stale without blocking valid entries', (t) => {
+  const fixture = createFixture(t);
+  success(runCli(fixture.main, 'init', '--json'));
+  for (const task of ['missing', 'corrupt', 'valid']) success(runCli(fixture.main, 'create', task, '--json'));
+  rmSync(statePath(fixture, 'missing'));
+  writeFileSync(statePath(fixture, 'corrupt'), '{broken', 'utf8');
+  const nonGit = path.join(fixture.base, 'list cwd');
+  mkdirSync(nonGit);
+  const listed = success<ListData>(runCli(nonGit, 'list', '--json'));
+  assert.deepEqual(listed.workspaces.map((entry) => entry.task), ['corrupt', 'missing', 'valid']);
+  for (const task of ['corrupt', 'missing']) {
+    const entry = listed.workspaces.find((candidate) => candidate.task === task);
+    assert.ok(entry !== undefined);
+    assert.equal(entry.stale, true);
+    assert.equal(entry.mode, null);
+    assert.equal(entry.status, null);
+    assert.equal(entry.primaryPath, null);
+    assert.equal(entry.updatedAt, null);
+    assert.equal(entry.error?.code, 'invalid_state');
+  }
+  assert.equal(listed.workspaces.find((entry) => entry.task === 'valid')?.stale, false);
+});
+
+test('list does not inspect repository paths or require Git access', (t) => {
+  const fixture = createFixture(t);
+  success(runCli(fixture.main, 'init', '--json'));
+  success(runCli(fixture.main, 'add', 'api', path.relative(fixture.main, fixture.api), '--json'));
+  success(runCli(fixture.main, 'create', 'auth', '--json'));
+  success(runCli(fixture.main, 'clone', 'auth', 'api', '--json'));
+  const repos = path.join(fixture.workspaceRoot, 'auth', 'repos');
+  chmodSync(repos, 0);
+  try {
+    const nonGit = path.join(fixture.base, 'list without repo access');
+    mkdirSync(nonGit);
+    const listed = success<ListData>(runCli(nonGit, 'list', '--json'));
+    assert.equal(listed.workspaces.length, 1);
+    assert.equal(listed.workspaces[0].stale, false);
+    assert.equal(listed.workspaces[0].status, 'created');
+  } finally {
+    chmodSync(repos, 0o755);
+  }
+});
+
+test('list surfaces a corrupt registry as a top-level invalid_state error', (t) => {
+  const fixture = createFixture(t);
+  writeFileSync(path.join(TEST_HOME, 'registry.json'), '{broken', 'utf8');
+  failure(runCli(fixture.base, 'list', '--json'), 'invalid_state');
+});
+
+test('list marks registry and sidecar task identity mismatches stale', (t) => {
+  const fixture = createFixture(t);
+  success(runCli(fixture.main, 'init', '--json'));
+  success(runCli(fixture.main, 'create', 'auth', '--json'));
+  const registry = readTestRegistry();
+  registry.workspaces[0].task = 'other';
+  registry.workspaces[0].id = registryId(registry.workspaces[0].mainRepoRoot, 'other');
+  writeFileSync(path.join(TEST_HOME, 'registry.json'), JSON.stringify(registry), 'utf8');
+
+  const listed = success<ListData>(runCli(fixture.base, 'list', '--json'));
+  assert.equal(listed.workspaces.length, 1);
+  assert.equal(listed.workspaces[0].task, 'other');
+  assert.equal(listed.workspaces[0].stale, true);
+  assert.equal(listed.workspaces[0].error?.code, 'invalid_state');
+  assert.equal(listed.workspaces[0].mode, null);
+  assert.equal(listed.workspaces[0].status, null);
+});
+
+test('registry write failure rolls back new create and adopt including the adopt primary view', (t) => {
+  const fixture = createFixture(t);
+  success(runCli(fixture.main, 'init', '--json'));
+  const registryHome = path.join(fixture.base, 'registry-home-file');
+  writeFileSync(registryHome, 'not a directory\n', 'utf8');
+  const env: NodeJS.ProcessEnv = { ...TEST_ENV, SIMPLE_WORKSPACE_HOME: registryHome };
+
+  failure(runCliWithEnv(fixture.main, env, 'create', 'auth', '--json'), 'io_error');
+  assert.equal(existsSync(path.join(fixture.workspaceRoot, 'auth')), false);
+  assert.equal(runGit(fixture.main, 'branch', '--list', 'ws/auth/main'), '');
+
+  const primary = path.join(fixture.base, 'registry-failure-worktree');
+  addLinkedWorktree(fixture.main, primary, 'feature/registry-failure');
+  failure(runCliWithEnv(fixture.main, env, 'adopt', primary, '--name', 'adopted', '--json'), 'io_error');
+  assert.equal(existsSync(path.join(fixture.workspaceRoot, 'adopted')), false);
+  assert.equal(existsSync(primaryViewPath(primary)), false);
+  assert.equal(runGit(primary, 'status', '--porcelain', '--untracked-files=all'), '');
+});
+
+test('idempotent registration failure preserves an existing workspace and primary view', (t) => {
+  const fixture = createFixture(t);
+  success(runCli(fixture.main, 'init', '--json'));
+  success(runCli(fixture.main, 'create', 'auth', '--json'));
+  const primary = path.join(fixture.workspaceRoot, 'auth', 'main');
+  const registryHome = path.join(fixture.base, 'bad-registry-home');
+  writeFileSync(registryHome, 'not a directory\n', 'utf8');
+  const env: NodeJS.ProcessEnv = { ...TEST_ENV, SIMPLE_WORKSPACE_HOME: registryHome };
+  failure(runCliWithEnv(fixture.main, env, 'create', 'auth', '--json'), 'io_error');
+  assert.equal(existsSync(path.join(fixture.workspaceRoot, 'auth', '.simple-workspace', 'state.json')), true);
+  assertPrimaryView(primary, path.join(fixture.workspaceRoot, 'auth'));
+  assert.equal(readTestRegistry().workspaces.length, 1);
+
+  const adoptedPrimary = path.join(fixture.base, 'existing-adopt-worktree');
+  addLinkedWorktree(fixture.main, adoptedPrimary, 'feature/existing-adopt');
+  success(runCli(fixture.main, 'adopt', adoptedPrimary, '--name', 'adopted', '--json'));
+  failure(runCliWithEnv(fixture.main, env, 'adopt', adoptedPrimary, '--name', 'adopted', '--json'), 'io_error');
+  assert.equal(existsSync(path.join(fixture.workspaceRoot, 'adopted', '.simple-workspace', 'state.json')), true);
+  assertPrimaryView(adoptedPrimary, path.join(fixture.workspaceRoot, 'adopted'));
+  assert.equal(readTestRegistry().workspaces.length, 2);
+});
+
+test('adopt registry rollback removes only links added to an existing managed view', (t) => {
+  const fixture = createFixture(t);
+  success(runCli(fixture.main, 'init', '--json'));
+  const primary = path.join(fixture.base, 'partial-view-worktree');
+  addLinkedWorktree(fixture.main, primary, 'feature/partial-view');
+  const view = primaryViewPath(primary);
+  mkdirSync(view);
+  writeFileSync(path.join(view, '.gitignore'), '*\n', 'utf8');
+  writeFileSync(path.join(view, 'managed-by-simple-workspace'), 'simple-workspace primary view v1\n', 'utf8');
+  const registryHome = path.join(fixture.base, 'partial-view-registry-file');
+  writeFileSync(registryHome, 'not a directory\n', 'utf8');
+  const env: NodeJS.ProcessEnv = { ...TEST_ENV, SIMPLE_WORKSPACE_HOME: registryHome };
+
+  failure(runCliWithEnv(fixture.main, env, 'adopt', primary, '--name', 'auth', '--json'), 'io_error');
+  assert.equal(existsSync(path.join(fixture.workspaceRoot, 'auth')), false);
+  assert.deepEqual(readdirSync(view).sort(), ['.gitignore', 'managed-by-simple-workspace']);
+  assert.equal(runGit(primary, 'status', '--porcelain', '--untracked-files=all'), '');
+});
+
+test('primary view cleanup preserves preexisting links and refuses unmarked directories', (t) => {
+  const base = mkdtempSync(path.join(tmpdir(), 'sw view cleanup '));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const primary = path.join(base, 'primary');
+  const workspace = path.join(base, 'workspace');
+  mkdirSync(path.join(workspace, 'repos'), { recursive: true });
+  mkdirSync(path.join(workspace, '.simple-workspace'), { recursive: true });
+  writeFileSync(path.join(workspace, '.simple-workspace', 'state.json'), '{}\n', 'utf8');
+  const view = primaryViewPath(primary);
+  mkdirSync(view, { recursive: true });
+  writeFileSync(path.join(view, '.gitignore'), '*\n', 'utf8');
+  writeFileSync(path.join(view, 'managed-by-simple-workspace'), 'simple-workspace primary view v1\n', 'utf8');
+  symlinkSync(path.join(workspace, 'repos'), path.join(view, 'repos'), 'dir');
+
+  const result = ensurePrimaryView(primary, workspace);
+  assert.equal(result.created, false);
+  assert.equal(lstatSync(path.join(view, 'state.json')).isSymbolicLink(), true);
+  result.cleanup();
+  assert.deepEqual(readdirSync(view).sort(), ['.gitignore', 'managed-by-simple-workspace', 'repos']);
+  assert.equal(lstatSync(path.join(view, 'repos')).isSymbolicLink(), true);
+
+  const unmanagedPrimary = path.join(base, 'unmanaged-primary');
+  const unmanagedView = primaryViewPath(unmanagedPrimary);
+  mkdirSync(unmanagedView, { recursive: true });
+  writeFileSync(path.join(unmanagedView, 'keep.txt'), 'keep\n', 'utf8');
+  assert.throws(() => removePrimaryView(unmanagedPrimary, workspace), /not managed by simple-workspace/);
+  assert.equal(readFileSync(path.join(unmanagedView, 'keep.txt'), 'utf8'), 'keep\n');
 });

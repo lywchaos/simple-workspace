@@ -1,0 +1,22 @@
+Scenario: real temporary Git repositories with a path containing spaces.
+
+1. Create main repo and api repo.
+2. Create linked worktree auth.
+3. Run sw init and sw add api <local-path> from main.
+4. Run sw adopt --name auth and sw clone auth api from auth.
+5. Verify auth/.simple-workspace/repos/api exists and state.json is a symlink.
+6. Verify git status --porcelain --untracked-files=all in auth is empty.
+7. Run sw list --json from /tmp with SIMPLE_WORKSPACE_HOME isolated.
+8. Remove auth with git worktree remove.
+9. Verify canonical repos/api and state.json still exist.
+10. Run sw list --json again from /tmp.
+
+Observed:
+- primary view exposes repos/api and state.json.
+- primary Git status remains clean.
+- list works outside Git and returns the adopted workspace.
+- after primary removal, canonical data remains and list still returns the workspace.
+
+Time: 2026-12-21 19:02 CST
+Environment: Node v24.3.0, Git 2.56.0, macOS arm64
+Result: exit 0

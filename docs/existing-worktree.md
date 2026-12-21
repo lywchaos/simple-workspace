@@ -9,6 +9,7 @@
 - adopt 不创建分支、不创建 worktree、不修改 Git 历史。
 - simple-workspace 拥有 manifest、子仓库 clone 和显式四状态生命周期。
 - primary worktree 可以由 DSH、手工 `git worktree add` 或其他工具创建。
+- primary 内维护 `.simple-workspace/repos` 和 `state.json` symlink 视图，agent 可直接访问受管仓库。
 
 ## 推荐布局
 
@@ -25,10 +26,22 @@ adopt 后仍使用 simple-workspace 的 workspace 根目录保存上下文：
 
 `state.json` 记录 primary repo 的绝对路径、实际分支和 base。workspace 目录内不创建 `main/`，因为 primary worktree 已经存在于外部。
 
+primary 内会创建以下视图：
+
+```text
+<primary>/.simple-workspace/
+  .gitignore
+  managed-by-simple-workspace
+  repos -> <workspaceRoot>/<task>/repos
+  state.json -> <workspaceRoot>/<task>/.simple-workspace/state.json
+```
+
+`.gitignore` 忽略视图内容，primary Git status 保持干净。删除 primary 只删除 symlink，canonical 数据保留。
+
 这样做的原因是：
 
 - `sw status` 仍然可以从一个 workspace 根目录发现所有上下文。
-- 子仓库和 state 不放在 primary worktree 内部，外部工具删除 primary 时不会误删它们。
+- canonical 子仓库和 state 不放在 primary worktree 内部；primary 内只有 symlink 视图，外部工具删除 primary 时不会误删真实数据。
 - primary 丢失后，状态文件仍然保留，用户可以显式 `done/cancel`。
 
 ## 与 DSH archive 的 cross-cutting
@@ -40,7 +53,7 @@ DSH archive 是会话级操作，simple-workspace 状态是任务级操作。两
 | `sw done/cancel` | 不感知 | 只更新 state，不删除 primary 或子仓库 |
 | DSH 归档会话且 `retainOnArchive=false` | 可能清理无引用、干净的 primary worktree | 不自动改状态；status 报告 primary `exists:false` |
 | DSH 开启 `retainOnArchive` | 保留 primary worktree | 状态保持可用 |
-| primary 被外部删除 | DSH 负责自己的会话与注册表 | 保留 state 和子仓库；`done/cancel` 仍可执行；`clone` 拒绝 |
+| primary 被外部删除 | DSH 负责自己的会话与注册表 | primary 内 symlink 视图消失；canonical state 和子仓库保留；`done/cancel` 仍可执行；`clone` 拒绝 |
 | simple-workspace 清理未来上线 | 不应删除 DSH 拥有的 primary | 只能清理自己拥有的子仓库和 state，且需显式授权 |
 
 关键边界：
@@ -56,7 +69,7 @@ DSH archive 是会话级操作，simple-workspace 状态是任务级操作。两
 1. 在 DSH 主 Workspace 新建会话。
 2. 调用 `enter_worktree({ name: "auth" })`。
 3. 在 worktree 内执行 `sw adopt --name auth`。
-4. 执行 `sw clone auth api` 按需加入子仓库。
+4. 通过 `.simple-workspace/repos/api` 或 `sw clone auth api` 按需加入子仓库。
 5. 执行 `sw done auth` 或 `sw cancel auth`，只改变 simple-workspace 状态。
 
 ## 已收口
@@ -66,3 +79,4 @@ DSH archive 是会话级操作，simple-workspace 状态是任务级操作。两
 - MVP 不自动检测 DSH `retainOnArchive`，由 skill 文档提示用户开启。
 - primary 丢失时 `clone` 返回 `invalid_state`，status 报告 `exists:false`。
 - 状态转换只更新 state，JSON 返回 workspace summary，不包含 repos。
+- `sw list` 通过全局 registry 跨仓库发现 workspace，详见 [registry.md](registry.md)。

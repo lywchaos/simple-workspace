@@ -15,6 +15,7 @@ description: 在 simple-workspace 主仓库中创建、adopt、查询和显式�
 - `sw create`、`sw adopt` 和 `sw clone` 可安全重试；已成功创建、adopt 或加入的仓库会直接返回。
 - `done` 或 `canceled` 后不再执行 `sw clone`，终态 workspace 不接受结构变化。
 - adopted primary 归创建它的工具所有，simple-workspace 不创建、不删除它。
+- primary 内通过 `.simple-workspace/repos/<repo>` 访问受管仓库，canonical 数据仍在 workspaceRoot。
 - 子仓库起始分支按 `--ref`、manifest `ref`、remote 默认分支的顺序选择。
 - 命令失败时报告错误码和消息，不绕过 CLI 直接修改 Git 或状态文件。
 
@@ -28,9 +29,10 @@ sw adopt --name auth
 sw clone auth api
 sw start auth
 sw status auth --json
+sw list --json
 ```
 
-`sw adopt` 只登记已有 linked worktree，不创建、不删除 primary。子仓库和 state 保存在 workspaceRoot，不放在 primary 内部。
+`sw adopt` 只登记已有 linked worktree，不创建、不删除 primary。canonical 子仓库和 state 保存在 workspaceRoot，primary 内通过 `.simple-workspace/repos` 与 `state.json` symlink 视图访问。
 
 ## 新建 worktree 流程
 
@@ -45,7 +47,7 @@ sw clone auth api
 
 ## DSH archive 边界
 
-DSH 归档会话时可能清理 worktree。若需要保留 adopted primary，开启 DSH 的 `retainOnArchive`。primary 被外部删除时，`sw status` 会报告 `exists:false`；不要自动改成 `canceled`，由用户显式决定。
+DSH 归档会话时可能清理 worktree。若需要保留 adopted primary，开启 DSH 的 `retainOnArchive`。primary 被外部删除时，primary 内 symlink 视图消失，但 canonical 子仓库和 state 保留；`sw status` 报告 `exists:false`，不要自动改成 `canceled`。
 
 ## 生命周期
 
@@ -56,4 +58,4 @@ sw cancel auth
 
 `done` 允许 workspace 未提交、未合并或 dirty。`canceled` 只表示用户主动停止，不代表失败或可以删除。执行终态命令后只确认状态变化，不要提交、合并或删除任何内容。
 
-完整契约见 [docs/cli.md](../../../docs/cli.md)、[docs/workspace-manifest.md](../../../docs/workspace-manifest.md) 和 [已有 worktree 适配](../../../docs/existing-worktree.md)。
+完整契约见 [docs/cli.md](../../../docs/cli.md)、[docs/workspace-manifest.md](../../../docs/workspace-manifest.md)、[已有 worktree 适配](../../../docs/existing-worktree.md) 和 [全局 registry](../../../docs/registry.md)。
