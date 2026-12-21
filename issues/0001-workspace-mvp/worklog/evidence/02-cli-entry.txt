@@ -1,0 +1,16 @@
+Commands:
+  node src/cli.ts --help
+  node src/cli.ts --version
+  npm install --global --prefix <temp-prefix> "$PWD" --ignore-scripts
+  <temp-prefix>/bin/sw --version
+  <temp-prefix>/bin/sw --help
+  node <temp-symlink-to-src/cli.ts> --version
+
+Time: 2026-12-21 18:22 CST
+Environment: Node v24.3.0, npm 11.4.2, Git 2.56.0, macOS arm64
+
+Result: all exit 0
+Version output: 0.1.0
+Help includes: init, add, create, adopt, clone, status, start, done, cancel
+Isolated global install bin and symlink entry both execute main().
+Source file mode restored to 600 after install experiment.

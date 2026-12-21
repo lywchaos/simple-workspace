@@ -1,0 +1,12 @@
+Commands:
+  node --experimental-strip-types <docs-skill>/validate-doc.ts issue issues/0001-workspace-mvp/issue.md
+  node --experimental-strip-types <docs-skill>/validate-doc.ts human-intent issues/0001-workspace-mvp/human-intent.md
+  node --experimental-strip-types <docs-skill>/validate-doc.ts proposal issues/0001-workspace-mvp/proposal.md
+  node --experimental-strip-types <docs-skill>/validate-doc.ts design issues/0001-workspace-mvp/design.md
+  node --experimental-strip-types <docs-skill>/validate-doc.ts plan issues/0001-workspace-mvp/plan.md
+  node --experimental-strip-types <docs-skill>/sync-index.ts --check
+  git diff --check
+
+Time: 2026-12-21 18:22 CST
+Result: all exit 0
+Output: all managed documents valid; issues/README.md is up to date.

@@ -1,0 +1,13 @@
+Command: npm test
+Working directory: /Users/liangyuanwei/workspace/simple-workspace
+Time: 2026-12-21 18:22 CST
+Environment: Node v24.3.0, npm 11.4.2, Git 2.56.0, macOS arm64
+
+Result: exit 0
+Tests: 45
+Pass: 45
+Fail: 0
+Skipped: 0
+Duration: 32.285s
+
+Coverage includes create/adopt, lazy clone, four-state lifecycle, idempotency, worktree repair, rollback, symlink and permission boundaries, noninteractive Git/SSH, ref priority, and symlink CLI entry.

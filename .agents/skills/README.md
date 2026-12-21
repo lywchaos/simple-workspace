@@ -2,11 +2,10 @@
 
 这里存放 simple-workspace 内置的常见工作流 skill。
 
-每个 skill 使用独立目录，并包含自己的 `SKILL.md`。skill 应覆盖简单、可复用的工作流，例如：
+每个 skill 使用独立目录，并包含自己的 `SKILL.md`。
 
-- 创建 workspace。
-- 汇总多个仓库的状态。
-- 标记 workspace 完成或暂停。
-- 生成清理前检查报告。
+## 可用 skills
 
-具体 skill 在 CLI 与状态机契约稳定后再实现。
+- [simple-workspace](simple-workspace/SKILL.md)：创建、查询和显式管理多仓库开发 workspace。
+
+后续 skill 应覆盖可独立复用的工作流，例如状态汇总或清理前检查。清理策略确定前不实现自动清理。

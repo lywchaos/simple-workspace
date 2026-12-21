@@ -1,0 +1,23 @@
+Scenario: real temporary Git repositories with a path containing spaces.
+
+1. Create main repo at commit A and api repo.
+2. Create linked worktree auth at commit B.
+3. Run sw init and sw add api <local-path> from main.
+4. cd auth/sub/dir and run sw adopt --name auth --json.
+5. Run sw clone auth api --json.
+6. Run sw start auth --json.
+7. Run sw status auth --json.
+8. Run sw done auth --json.
+
+Observed:
+- adopt returned adopted:true and primary path /.../auth.
+- clone returned cloned:true and dependency path /.../simple-workspaces/auth/repos/api.
+- start returned status active with summary only.
+- status returned primary branch feature/auth and dependency branch ws/auth/api.
+- done returned status done with summary only.
+- /.../simple-workspaces/auth/main does not exist.
+- primary worktree and dependency clone both still exist after done.
+
+Time: 2026-12-21 18:22 CST
+Environment: Node v24.3.0, Git 2.56.0, macOS arm64
+Result: exit 0
