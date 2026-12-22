@@ -22,7 +22,10 @@ function assertKnownFields(value: Record<string, unknown>, allowed: Set<string>,
 
 export function getRegistryPath(env: NodeJS.ProcessEnv = process.env): string {
   const override = env.SIMPLE_WORKSPACE_HOME;
-  const home = override !== undefined && override.trim().length > 0 ? path.resolve(override) : path.join(os.homedir(), '.simple-workspace');
+  const home =
+    override !== undefined && override.trim().length > 0
+      ? path.resolve(override)
+      : path.join(os.homedir(), '.simple-workspace');
   return path.join(home, REGISTRY_FILENAME);
 }
 
@@ -58,7 +61,11 @@ export function validateRegistry(value: unknown): Registry {
     if (typeof entry.path !== 'string' || !path.isAbsolute(entry.path) || entry.path.includes('\0')) {
       throw new SwError('invalid_state', `registry.workspaces[${index}].path must be an absolute path`);
     }
-    if (typeof entry.mainRepoRoot !== 'string' || !path.isAbsolute(entry.mainRepoRoot) || entry.mainRepoRoot.includes('\0')) {
+    if (
+      typeof entry.mainRepoRoot !== 'string' ||
+      !path.isAbsolute(entry.mainRepoRoot) ||
+      entry.mainRepoRoot.includes('\0')
+    ) {
       throw new SwError('invalid_state', `registry.workspaces[${index}].mainRepoRoot must be an absolute path`);
     }
     if (entry.id !== registryId(entry.mainRepoRoot, entry.task)) {
@@ -107,7 +114,8 @@ export function writeRegistry(registry: Registry, env: NodeJS.ProcessEnv = proce
 
 export function upsertRegistryEntry(entry: RegistryEntry, env: NodeJS.ProcessEnv = process.env): Registry {
   const validatedEntry = makeRegistryEntry(entry.mainRepoRoot, entry.task, entry.path);
-  if (entry.id !== validatedEntry.id) throw new SwError('invalid_state', 'registry entry id does not match its task and mainRepoRoot');
+  if (entry.id !== validatedEntry.id)
+    throw new SwError('invalid_state', 'registry entry id does not match its task and mainRepoRoot');
   const registry = readRegistry(env);
   const sameId = registry.workspaces.find((workspace) => workspace.id === entry.id);
   if (sameId !== undefined) {

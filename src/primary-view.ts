@@ -70,7 +70,11 @@ function assertManagedView(viewPath: string): void {
     throw new SwError('invalid_state', `primary view is missing .gitignore: ${viewPath}`);
   }
   const gitignoreStat = lstatSync(gitignorePath);
-  if (gitignoreStat.isSymbolicLink() || !gitignoreStat.isFile() || readFileSync(gitignorePath, 'utf8') !== GITIGNORE_CONTENT) {
+  if (
+    gitignoreStat.isSymbolicLink() ||
+    !gitignoreStat.isFile() ||
+    readFileSync(gitignorePath, 'utf8') !== GITIGNORE_CONTENT
+  ) {
     throw new SwError('invalid_state', `primary view .gitignore is invalid: ${gitignorePath}`);
   }
 }
@@ -130,13 +134,11 @@ function removePrimaryViewEntries(
   if (!pathExists(viewPath)) return;
   assertManagedView(viewPath);
   if (repos) removeViewLink(path.join(viewPath, 'repos'), path.join(workspaceDirectory, 'repos'));
-  if (state) removeViewLink(path.join(viewPath, 'state.json'), path.join(workspaceDirectory, VIEW_DIRECTORY, 'state.json'));
+  if (state)
+    removeViewLink(path.join(viewPath, 'state.json'), path.join(workspaceDirectory, VIEW_DIRECTORY, 'state.json'));
 }
 
-export function ensurePrimaryView(
-  primaryPath: string,
-  workspaceDirectory: string,
-): PrimaryViewCleanupResult {
+export function ensurePrimaryView(primaryPath: string, workspaceDirectory: string): PrimaryViewCleanupResult {
   assertPrimaryDirectory(primaryPath);
   const canonicalRepos = path.join(workspaceDirectory, 'repos');
   const canonicalState = path.join(workspaceDirectory, VIEW_DIRECTORY, 'state.json');
@@ -190,14 +192,22 @@ export function ensurePrimaryView(
         rmSync(viewPath, { recursive: true, force: true });
       } catch (cleanupError) {
         const message = cleanupError instanceof Error ? cleanupError.message : String(cleanupError);
-        throw new SwError('io_error', `${error instanceof Error ? error.message : String(error)}; failed to clean partial primary view: ${viewPath}: ${message}`, error);
+        throw new SwError(
+          'io_error',
+          `${error instanceof Error ? error.message : String(error)}; failed to clean partial primary view: ${viewPath}: ${message}`,
+          error,
+        );
       }
     } else {
       try {
         removePrimaryViewEntries(primaryPath, workspaceDirectory, createdReposLink, createdStateLink);
       } catch (cleanupError) {
         const message = cleanupError instanceof Error ? cleanupError.message : String(cleanupError);
-        throw new SwError('io_error', `${error instanceof Error ? error.message : String(error)}; failed to clean partial primary view entries: ${viewPath}: ${message}`, error);
+        throw new SwError(
+          'io_error',
+          `${error instanceof Error ? error.message : String(error)}; failed to clean partial primary view entries: ${viewPath}: ${message}`,
+          error,
+        );
       }
     }
     throw error;
@@ -211,12 +221,12 @@ export function removePrimaryView(primaryPath: string, workspaceDirectory: strin
   if (viewStat.isSymbolicLink() || !viewStat.isDirectory()) {
     throw new SwError('invalid_state', `refusing to remove non-directory primary view: ${viewPath}`);
   }
-  const markerPath = path.join(viewPath, MARKER_FILENAME);
   assertViewMarker(viewPath);
   const reposLink = path.join(viewPath, 'repos');
   if (pathExists(reposLink)) assertSymlinkTarget(reposLink, path.join(workspaceDirectory, 'repos'));
   const stateLink = path.join(viewPath, 'state.json');
-  if (pathExists(stateLink)) assertSymlinkTarget(stateLink, path.join(workspaceDirectory, VIEW_DIRECTORY, 'state.json'));
+  if (pathExists(stateLink))
+    assertSymlinkTarget(stateLink, path.join(workspaceDirectory, VIEW_DIRECTORY, 'state.json'));
   try {
     rmSync(viewPath, { recursive: true, force: false });
   } catch (error) {

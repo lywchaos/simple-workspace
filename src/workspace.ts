@@ -204,7 +204,7 @@ function validateState(
   if (history[0].from !== null || history[0].to !== 'created') {
     throw new SwError('invalid_state', 'state.history must start with null -> created');
   }
-  let previousStatus = history[0].to;
+  let previousStatus: WorkspaceStatus = history[0].to;
   for (let index = 1; index < history.length; index += 1) {
     const entry = history[index];
     if (entry.from !== previousStatus || !canTransition(previousStatus, entry.to)) {
@@ -336,7 +336,10 @@ function writeState(
   checkRepoPaths = true,
 ): void {
   assertStateStorageSafe(workspaceDirectory);
-  writeJsonAtomic(getStatePath(workspaceDirectory), validateState(state, workspaceDirectory, expectedTask, checkRepoPaths));
+  writeJsonAtomic(
+    getStatePath(workspaceDirectory),
+    validateState(state, workspaceDirectory, expectedTask, checkRepoPaths),
+  );
 }
 
 function buildWorkspaceEntry(workspaceDirectory: string, state: WorkspaceState): WorkspaceStatusEntry {
@@ -345,7 +348,9 @@ function buildWorkspaceEntry(workspaceDirectory: string, state: WorkspaceState):
     path: path.resolve(workspaceDirectory),
     status: state.status,
     updatedAt: state.updatedAt,
-    repos: state.repos.map((repo) => getRepoStatus(resolveRepoPath(workspaceDirectory, repo.path), repo.name, repo.role, repo.branch)),
+    repos: state.repos.map((repo) =>
+      getRepoStatus(resolveRepoPath(workspaceDirectory, repo.path), repo.name, repo.role, repo.branch),
+    ),
   };
 }
 
@@ -411,7 +416,11 @@ export function createWorkspace(
       ensureWorktreeRegistered(mainRepoRoot, path.join(finalDirectory, 'main'));
     } catch (error) {
       if (error instanceof SwError && error.code === 'invalid_state') {
-        throw new SwError('invalid_state', `${error.message}; recovery path: ${path.join(finalDirectory, 'main')}`, error);
+        throw new SwError(
+          'invalid_state',
+          `${error.message}; recovery path: ${path.join(finalDirectory, 'main')}`,
+          error,
+        );
       }
       throw error;
     }
@@ -476,19 +485,18 @@ export function createWorkspace(
       }
       const temporaryWorktreePath = path.join(temporaryDirectory, 'main');
       const worktreePathExists = pathExists(temporaryWorktreePath);
-      if (worktreeAttempted && !worktreePathExists && getWorktreeRecord(mainRepoRoot, temporaryWorktreePath) !== undefined) {
+      if (
+        worktreeAttempted &&
+        !worktreePathExists &&
+        getWorktreeRecord(mainRepoRoot, temporaryWorktreePath) !== undefined
+      ) {
         throw new SwError('invalid_state', `worktree registration remains without a path: ${temporaryWorktreePath}`);
       }
       if (worktreeAttempted && worktreePathExists) {
         if (adminDirectory === undefined) {
           adminDirectory = getWorktreeAdminDirectory(temporaryWorktreePath);
         }
-        repairWorktreeAfterRename(
-          mainRepoRoot,
-          adminDirectory,
-          temporaryWorktreePath,
-          canRunRepair,
-        );
+        repairWorktreeAfterRename(mainRepoRoot, adminDirectory, temporaryWorktreePath, canRunRepair);
         removeWorktree(mainRepoRoot, temporaryWorktreePath);
       }
       if (worktreeAttempted && branchExists(mainRepoRoot, branch)) {
@@ -608,14 +616,16 @@ export function adoptWorkspace(
     createdAt: now,
     updatedAt: now,
     history: [{ from: null, to: 'created', at: now }],
-    repos: [{
-      name: 'main',
-      role: 'primary',
-      path: record.path,
-      url: mainRepoRoot,
-      branch: record.branch,
-      ref: record.branch ?? record.head,
-    }],
+    repos: [
+      {
+        name: 'main',
+        role: 'primary',
+        path: record.path,
+        url: mainRepoRoot,
+        branch: record.branch,
+        ref: record.branch ?? record.head,
+      },
+    ],
   };
   let published = false;
   let primaryViewCleanup: (() => void) | undefined;
@@ -763,10 +773,7 @@ export function cloneRepoIntoWorkspace(
   }
 }
 
-export function readWorkspaceState(
-  workspaceDirectory: string,
-  checkRepoPaths = true,
-): WorkspaceState {
+export function readWorkspaceState(workspaceDirectory: string, checkRepoPaths = true): WorkspaceState {
   return readState(workspaceDirectory, path.basename(workspaceDirectory), checkRepoPaths);
 }
 

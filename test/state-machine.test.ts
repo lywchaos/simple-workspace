@@ -51,7 +51,8 @@ test('illegal transitions throw and leave state untouched', () => {
   const snapshot = structuredClone(state);
   assert.throws(
     () => applyTransition(state, 'active'),
-    (error) => error instanceof SwError && error.code === 'invalid_transition' && error.message.includes('from done to active'),
+    (error) =>
+      error instanceof SwError && error.code === 'invalid_transition' && error.message.includes('from done to active'),
   );
   assert.deepEqual(state, snapshot);
 });

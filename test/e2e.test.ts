@@ -29,7 +29,7 @@ const CLI_PATH = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
 const TEST_HOME_ROOT = mkdtempSync(path.join(tmpdir(), 'simple workspace home '));
 const TEST_HOME = path.join(TEST_HOME_ROOT, 'registry-home');
 after(() => rmSync(TEST_HOME_ROOT, { recursive: true, force: true }));
-const TEST_ENV = {
+const TEST_ENV: NodeJS.ProcessEnv = {
   ...process.env,
   SIMPLE_WORKSPACE_HOME: TEST_HOME,
   GIT_CONFIG_NOSYSTEM: '1',
@@ -170,7 +170,10 @@ function assertPrimaryView(primary: string, workspaceDirectory: string): void {
   assert.equal(runGit(primary, 'status', '--porcelain', '--untracked-files=all'), '');
 }
 
-function readTestRegistry(): { version: number; workspaces: Array<{ id: string; task: string; path: string; mainRepoRoot: string }> } {
+function readTestRegistry(): {
+  version: number;
+  workspaces: Array<{ id: string; task: string; path: string; mainRepoRoot: string }>;
+} {
   return JSON.parse(readFileSync(path.join(TEST_HOME, 'registry.json'), 'utf8')) as {
     version: number;
     workspaces: Array<{ id: string; task: string; path: string; mainRepoRoot: string }>;
@@ -378,7 +381,10 @@ test('lazy clone lifecycle, status, idempotency, worktree repair, and dirty done
   assert.equal(cloned.cloned, true);
   assert.equal(cloned.workspace.repos.length, 2);
   assert.equal(readState(fixture, 'auth').repos.find((repo) => repo.name === 'api')?.ref, 'main');
-  assert.equal(runGit(path.join(fixture.workspaceRoot, 'auth', 'repos', 'api'), 'branch', '--show-current'), 'ws/auth/api');
+  assert.equal(
+    runGit(path.join(fixture.workspaceRoot, 'auth', 'repos', 'api'), 'branch', '--show-current'),
+    'ws/auth/api',
+  );
   const repeatedClone = success<{ workspace: WorkspaceStatusEntry; cloned: boolean }>(
     runCli(fixture.main, '--json', 'clone', 'auth', 'api'),
   );
@@ -522,11 +528,17 @@ test('create rolls back after repair failure and preserves recovery paths when r
   assert.equal(runGit(fixture.main, 'branch', '--list', 'ws/repair-retry/main'), '');
   assert.doesNotMatch(runGit(fixture.main, 'worktree', 'list', '--porcelain'), /repair-retry/);
   if (existsSync(fixture.workspaceRoot)) {
-    assert.deepEqual(readdirSync(fixture.workspaceRoot).filter((name) => name.startsWith('.repair-retry.tmp-')), []);
+    assert.deepEqual(
+      readdirSync(fixture.workspaceRoot).filter((name) => name.startsWith('.repair-retry.tmp-')),
+      [],
+    );
   }
 
   const preserveEnv = { ...env, FAIL_ALWAYS: '1' };
-  const message = failure(runCliWithEnv(fixture.main, preserveEnv, 'create', 'repair-preserve', '--json'), 'rollback_failed');
+  const message = failure(
+    runCliWithEnv(fixture.main, preserveEnv, 'create', 'repair-preserve', '--json'),
+    'rollback_failed',
+  );
   assert.match(message, /recovery path:/);
   assert.equal(existsSync(path.join(fixture.workspaceRoot, 'repair-preserve')), false);
   assert.match(runGit(fixture.main, 'branch', '--list', 'ws/repair-preserve/main'), /ws\/repair-preserve\/main/);
@@ -698,7 +710,10 @@ test('adopt registers the current linked worktree and supports lazy clone idempo
   );
   assert.equal(cloned.cloned, true);
   assert.equal(cloned.workspace.repos.length, 2);
-  assert.equal(runGit(path.join(fixture.workspaceRoot, 'auth', 'repos', 'api'), 'branch', '--show-current'), 'ws/auth/api');
+  assert.equal(
+    runGit(path.join(fixture.workspaceRoot, 'auth', 'repos', 'api'), 'branch', '--show-current'),
+    'ws/auth/api',
+  );
   assert.equal(success<StatusData>(runCli(worktree, 'status', 'auth', '--json')).workspaces[0].task, 'auth');
 });
 
@@ -863,7 +878,10 @@ test('clone no-checkout avoids collision with a same-named remote default branch
   );
   assert.equal(cloned.cloned, true);
   assert.equal(readState(fixture, 'collision').repos.find((repo) => repo.name === 'api')?.ref, 'ws/collision/api');
-  assert.equal(runGit(path.join(fixture.workspaceRoot, 'collision', 'repos', 'api'), 'branch', '--show-current'), 'ws/collision/api');
+  assert.equal(
+    runGit(path.join(fixture.workspaceRoot, 'collision', 'repos', 'api'), 'branch', '--show-current'),
+    'ws/collision/api',
+  );
 });
 
 test('create CAS rollback preserves a branch whose tip changed during the transaction', (t) => {
@@ -918,8 +936,9 @@ test('clone rollback failure reports the restored temporary path and preserves s
   const message = failure(runCliWithEnv(fixture.main, env, 'clone', 'auth', 'api', '--json'), 'rollback_failed');
   assert.deepEqual(readState(fixture, 'auth'), before);
   assert.equal(existsSync(path.join(fixture.workspaceRoot, 'auth', 'repos', 'api')), false);
-  const temporary = readdirSync(path.join(fixture.workspaceRoot, 'auth', 'repos'))
-    .filter((name) => name.startsWith('.api.tmp-'));
+  const temporary = readdirSync(path.join(fixture.workspaceRoot, 'auth', 'repos')).filter((name) =>
+    name.startsWith('.api.tmp-'),
+  );
   assert.equal(temporary.length, 1);
   const temporaryPath = path.join(fixture.workspaceRoot, 'auth', 'repos', temporary[0]);
   assert.ok(message.includes(temporaryPath));
@@ -1016,7 +1035,10 @@ test('create cleans a deterministic branch-only worktree add failure', (t) => {
   assert.equal(runGit(fixture.main, 'branch', '--list', 'ws/branch-only/main'), '');
   assert.equal(existsSync(path.join(fixture.workspaceRoot, 'branch-only')), false);
   if (existsSync(fixture.workspaceRoot)) {
-    assert.deepEqual(readdirSync(fixture.workspaceRoot).filter((name) => name.startsWith('.branch-only.tmp-')), []);
+    assert.deepEqual(
+      readdirSync(fixture.workspaceRoot).filter((name) => name.startsWith('.branch-only.tmp-')),
+      [],
+    );
   }
 });
 
@@ -1100,7 +1122,7 @@ test('create rollback reports workspaceRoot when optional parent cleanup is deni
     BLOCK_PARENT: '1',
     WORKSPACE_ROOT: fixture.workspaceRoot,
   };
-  let message = '';
+  let message: string;
   try {
     message = failure(runCliWithEnv(fixture.main, env, 'create', 'cleanup', '--json'), 'rollback_failed');
   } finally {
@@ -1109,7 +1131,10 @@ test('create rollback reports workspaceRoot when optional parent cleanup is deni
   const workspaceRoot = realpathSync(fixture.workspaceRoot);
   assert.ok(message.includes(workspaceRoot));
   assert.equal(existsSync(path.join(workspaceRoot, 'cleanup')), false);
-  assert.deepEqual(readdirSync(workspaceRoot).filter((name) => name.startsWith('.cleanup.tmp-')), []);
+  assert.deepEqual(
+    readdirSync(workspaceRoot).filter((name) => name.startsWith('.cleanup.tmp-')),
+    [],
+  );
 });
 
 test('adopt rollback reports workspaceRoot when optional parent cleanup is denied', (t) => {
@@ -1127,16 +1152,22 @@ test('adopt rollback reports workspaceRoot when optional parent cleanup is denie
     WORKSPACE_ROOT: fixture.workspaceRoot,
     ADOPT_COUNT: wrapper.counter,
   };
-  let message = '';
+  let message: string;
   try {
-    message = failure(runCliWithEnv(fixture.main, env, 'adopt', worktree, '--name', 'cleanup', '--json'), 'rollback_failed');
+    message = failure(
+      runCliWithEnv(fixture.main, env, 'adopt', worktree, '--name', 'cleanup', '--json'),
+      'rollback_failed',
+    );
   } finally {
     chmodSync(parent, 0o755);
   }
   const workspaceRoot = realpathSync(fixture.workspaceRoot);
   assert.ok(message.includes(workspaceRoot));
   assert.equal(existsSync(path.join(workspaceRoot, 'cleanup')), false);
-  assert.deepEqual(readdirSync(workspaceRoot).filter((name) => name.startsWith('.cleanup.tmp-')), []);
+  assert.deepEqual(
+    readdirSync(workspaceRoot).filter((name) => name.startsWith('.cleanup.tmp-')),
+    [],
+  );
 });
 
 test('clone rollback reports reposDirectory when optional parent cleanup is denied', (t) => {
@@ -1156,7 +1187,7 @@ test('clone rollback reports reposDirectory when optional parent cleanup is deni
     WORKSPACE_DIR: workspaceDirectory,
     STATE_DIR: stateDirectory,
   };
-  let message = '';
+  let message: string;
   try {
     message = failure(runCliWithEnv(fixture.main, env, 'clone', 'auth', 'api', '--json'), 'rollback_failed');
   } finally {
@@ -1167,7 +1198,10 @@ test('clone rollback reports reposDirectory when optional parent cleanup is deni
   const reposDirectory = realpathSync(path.join(workspaceDirectory, 'repos'));
   assert.ok(message.includes(reposDirectory));
   assert.equal(existsSync(path.join(reposDirectory, 'api')), false);
-  assert.deepEqual(readdirSync(reposDirectory).filter((name) => name.startsWith('.api.tmp-')), []);
+  assert.deepEqual(
+    readdirSync(reposDirectory).filter((name) => name.startsWith('.api.tmp-')),
+    [],
+  );
 });
 
 test('create resolves default and explicit bases from the invoking linked worktree', (t) => {
@@ -1315,12 +1349,18 @@ test('list works outside Git across repositories and workspace roots without dup
   success(runCli(secondMain, 'create', 'beta', '--json'));
 
   const listed = success<ListData>(runCli(nonGit, 'list', '--json'));
-  assert.deepEqual(listed.workspaces.map((entry) => entry.task), ['auth', 'beta']);
+  assert.deepEqual(
+    listed.workspaces.map((entry) => entry.task),
+    ['auth', 'beta'],
+  );
   assert.equal(listed.workspaces[0].mode, 'create');
   assert.equal(listed.workspaces[0].status, 'created');
   assert.equal(listed.workspaces[0].stale, false);
   assert.equal(listed.workspaces[0].primaryPath, path.join(realpathSync(fixture.workspaceRoot), 'auth', 'main'));
-  assert.equal(listed.workspaces[1].primaryPath, path.join(realpathSync(path.join(fixture.base, 'other workspaces')), 'beta', 'main'));
+  assert.equal(
+    listed.workspaces[1].primaryPath,
+    path.join(realpathSync(path.join(fixture.base, 'other workspaces')), 'beta', 'main'),
+  );
   assert.equal(new Set(listed.workspaces.map((entry) => entry.id)).size, 2);
   assert.equal(readTestRegistry().workspaces.length, 2);
   const text = runCli(nonGit, 'list');
@@ -1338,7 +1378,10 @@ test('list marks missing and corrupt sidecars stale without blocking valid entri
   const nonGit = path.join(fixture.base, 'list cwd');
   mkdirSync(nonGit);
   const listed = success<ListData>(runCli(nonGit, 'list', '--json'));
-  assert.deepEqual(listed.workspaces.map((entry) => entry.task), ['corrupt', 'missing', 'valid']);
+  assert.deepEqual(
+    listed.workspaces.map((entry) => entry.task),
+    ['corrupt', 'missing', 'valid'],
+  );
   for (const task of ['corrupt', 'missing']) {
     const entry = listed.workspaces.find((candidate) => candidate.task === task);
     assert.ok(entry !== undefined);

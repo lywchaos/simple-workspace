@@ -1,8 +1,4 @@
-export type WorkspaceStatus =
-  | 'created'
-  | 'active'
-  | 'done'
-  | 'canceled';
+export type WorkspaceStatus = 'created' | 'active' | 'done' | 'canceled';
 
 export type RepoRole = 'primary' | 'dependency';
 export type WorkspaceMode = 'create' | 'adopt';

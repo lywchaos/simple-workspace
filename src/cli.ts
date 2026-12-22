@@ -7,7 +7,14 @@ import { findMainRepoRoot } from './git.ts';
 import { addRepoToManifest, initManifest, readManifest } from './manifest.ts';
 import { readRegistry } from './registry.ts';
 import type { ListData, ListEntry, WorkspaceStatus } from './types.ts';
-import { adoptWorkspace, cloneRepoIntoWorkspace, createWorkspace, getStatus, readWorkspaceState, transitionWorkspace } from './workspace.ts';
+import {
+  adoptWorkspace,
+  cloneRepoIntoWorkspace,
+  createWorkspace,
+  getStatus,
+  readWorkspaceState,
+  transitionWorkspace,
+} from './workspace.ts';
 
 const VERSION = '0.1.0';
 
@@ -120,7 +127,9 @@ function writeStatusText(stream: NodeJS.WriteStream, workspaces: ReturnType<type
     for (const repo of workspace.repos) {
       const branch = repo.branch ?? 'detached';
       const cleanliness = repo.dirty === null ? 'missing' : repo.dirty ? 'dirty' : 'clean';
-      stream.write(`  ${repo.name}\t${branch}\texpected=${repo.expectedBranch ?? '-'}\t${repo.commit ?? '-'}\t${cleanliness}\n`);
+      stream.write(
+        `  ${repo.name}\t${branch}\texpected=${repo.expectedBranch ?? '-'}\t${repo.commit ?? '-'}\t${cleanliness}\n`,
+      );
     }
   }
 }
@@ -134,9 +143,12 @@ function listWorkspaces(): ListData {
         throw new SwError('invalid_state', `registry task ${entry.task} does not match sidecar task ${state.task}`);
       }
       const primary = state.repos.find((repo) => repo.role === 'primary');
-      const primaryPath = primary === undefined
-        ? null
-        : path.isAbsolute(primary.path) ? primary.path : path.join(entry.path, primary.path);
+      const primaryPath =
+        primary === undefined
+          ? null
+          : path.isAbsolute(primary.path)
+            ? primary.path
+            : path.join(entry.path, primary.path);
       return {
         ...entry,
         mode: state.mode,
@@ -158,10 +170,11 @@ function listWorkspaces(): ListData {
       };
     }
   });
-  workspaces.sort((left, right) =>
-    left.task.localeCompare(right.task) ||
-    left.mainRepoRoot.localeCompare(right.mainRepoRoot) ||
-    left.path.localeCompare(right.path),
+  workspaces.sort(
+    (left, right) =>
+      left.task.localeCompare(right.task) ||
+      left.mainRepoRoot.localeCompare(right.mainRepoRoot) ||
+      left.path.localeCompare(right.path),
   );
   return { workspaces };
 }
@@ -172,8 +185,12 @@ function writeListText(stream: NodeJS.WriteStream, workspaces: ListEntry[]): voi
     return;
   }
   for (const workspace of workspaces) {
-    const suffix = workspace.stale ? `stale\t${workspace.error?.code ?? 'invalid_state'}: ${workspace.error?.message ?? ''}` : 'ok';
-    stream.write(`${workspace.task}\t${workspace.mode ?? '-'}\t${workspace.status ?? '-'}\t${workspace.primaryPath ?? '-'}\t${suffix}\n`);
+    const suffix = workspace.stale
+      ? `stale\t${workspace.error?.code ?? 'invalid_state'}: ${workspace.error?.message ?? ''}`
+      : 'ok';
+    stream.write(
+      `${workspace.task}\t${workspace.mode ?? '-'}\t${workspace.status ?? '-'}\t${workspace.primaryPath ?? '-'}\t${suffix}\n`,
+    );
   }
 }
 
@@ -204,7 +221,7 @@ export function main(
     }
     const mainRepoRoot = findMainRepoRoot(cwd);
     let data: unknown;
-    let text: string;
+    let text = '';
     switch (parsed.command) {
       case 'init': {
         const result = initManifest(mainRepoRoot);
@@ -213,13 +230,24 @@ export function main(
         break;
       }
       case 'add': {
-        const result = addRepoToManifest(mainRepoRoot, parsed.positionals[0], parsed.positionals[1], parsed.options.get('--ref'));
+        const result = addRepoToManifest(
+          mainRepoRoot,
+          parsed.positionals[0],
+          parsed.positionals[1],
+          parsed.options.get('--ref'),
+        );
         data = { manifest: result.path, repo: result.repo };
         text = `added ${result.repo.name} to ${result.path}\n`;
         break;
       }
       case 'create': {
-        const result = createWorkspace(mainRepoRoot, cwd, readManifest(mainRepoRoot), parsed.positionals[0], parsed.options.get('--base'));
+        const result = createWorkspace(
+          mainRepoRoot,
+          cwd,
+          readManifest(mainRepoRoot),
+          parsed.positionals[0],
+          parsed.options.get('--base'),
+        );
         data = result;
         text = result.created
           ? `created workspace ${result.workspace.task} at ${result.workspace.path}\n`
@@ -263,7 +291,8 @@ export function main(
       case 'start':
       case 'done':
       case 'cancel': {
-        const target: WorkspaceStatus = parsed.command === 'start' ? 'active' : parsed.command === 'done' ? 'done' : 'canceled';
+        const target: WorkspaceStatus =
+          parsed.command === 'start' ? 'active' : parsed.command === 'done' ? 'done' : 'canceled';
         const workspace = transitionWorkspace(mainRepoRoot, readManifest(mainRepoRoot), parsed.positionals[0], target);
         data = { workspace };
         text = `${workspace.task} is now ${workspace.status}\n`;

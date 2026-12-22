@@ -44,9 +44,14 @@ export function assertRepoName(name: string): void {
 export function isValidBranchName(value: unknown): value is string {
   if (typeof value !== 'string' || value.length === 0 || value === '@' || value === 'HEAD') return false;
   if (value.startsWith('-') || value.startsWith('/') || value.endsWith('/') || value.includes('//')) return false;
-  if (value.includes('..') || value.includes('@{') || /[\x00-\x20\x7f~^:?*\[\\]/.test(value)) return false;
+  // eslint-disable-next-line no-control-regex -- Git 分支名禁止包含 ASCII 控制字符。
+  if (value.includes('..') || value.includes('@{') || /[\x00-\x20\x7f~^:?*[\\]/.test(value)) return false;
   if (value.endsWith('.') || value.endsWith('.lock')) return false;
-  return value.split('/').every((part) => part.length > 0 && part !== '.' && part !== '..' && !part.startsWith('.') && !part.endsWith('.lock'));
+  return value
+    .split('/')
+    .every(
+      (part) => part.length > 0 && part !== '.' && part !== '..' && !part.startsWith('.') && !part.endsWith('.lock'),
+    );
 }
 
 function isSameOrInside(parent: string, child: string): boolean {

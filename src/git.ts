@@ -50,7 +50,8 @@ export function buildGitEnvironment(source: NodeJS.ProcessEnv = process.env): No
     sshCommand = existingSshCommand;
   } else if (source.GIT_SSH !== undefined && source.GIT_SSH.trim().length > 0) {
     const variant = source.GIT_SSH_VARIANT?.toLowerCase();
-    const batchOption = variant === 'plink' || variant === 'putty' || variant === 'tortoiseplink' ? '-batch' : '-o BatchMode=yes';
+    const batchOption =
+      variant === 'plink' || variant === 'putty' || variant === 'tortoiseplink' ? '-batch' : '-o BatchMode=yes';
     sshCommand = `${source.GIT_SSH} ${batchOption}`;
   } else {
     sshCommand = 'ssh -o BatchMode=yes';
@@ -74,7 +75,11 @@ function executeGit(args: string[], cwd: string): GitResult {
   if (result.error) {
     const code = (result.error as NodeJS.ErrnoException).code;
     if (code === 'EACCES' || code === 'EPERM' || code === 'ENOTDIR') {
-      throw new SwError('io_error', `cannot access Git working directory ${cwd}: ${result.error.message}`, result.error);
+      throw new SwError(
+        'io_error',
+        `cannot access Git working directory ${cwd}: ${result.error.message}`,
+        result.error,
+      );
     }
     throw new SwError('git_error', `failed to run git ${args.join(' ')}: ${result.error.message}`, result.error);
   }
@@ -172,7 +177,13 @@ export function inspectLinkedWorktree(targetPath: string): { mainRoot: string; r
     .map((entry) => ({ entry, path: canonicalPath(entry.path) }))
     .filter((candidate) => isSameOrInside(candidate.path, absolutePath))
     .sort((left, right) => right.path.length - left.path.length)[0]?.entry;
-  if (main === undefined || record === undefined || record.bare || record.prunable || canonicalPath(record.path) === canonicalPath(main.path)) {
+  if (
+    main === undefined ||
+    record === undefined ||
+    record.bare ||
+    record.prunable ||
+    canonicalPath(record.path) === canonicalPath(main.path)
+  ) {
     throw new SwError('invalid_state', `target is not a registered linked worktree: ${targetPath}`);
   }
   return { mainRoot: canonicalPath(main.path), record };
@@ -284,14 +295,23 @@ export function deleteBranchCas(repoRoot: string, branch: string, expectedCommit
   runGit(['update-ref', '-d', `refs/heads/${branch}`, expectedCommit], repoRoot);
 }
 
-export function cloneRepo(source: string, destination: string, branch: string, ref: string | undefined, cwd: string): string {
+export function cloneRepo(
+  source: string,
+  destination: string,
+  branch: string,
+  ref: string | undefined,
+  cwd: string,
+): string {
   runGit(['clone', '--no-checkout', '--origin', 'origin', '--', source, destination], cwd);
   let selectedRef: string;
   if (ref !== undefined) {
     selectedRef = ref;
   } else {
     try {
-      selectedRef = runGit(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], destination).replace(/^origin\//, '');
+      selectedRef = runGit(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], destination).replace(
+        /^origin\//,
+        '',
+      );
     } catch (error) {
       if (error instanceof SwError && error.code === 'git_error') {
         throw new SwError('invalid_ref', 'remote default branch is unavailable: origin/HEAD', error);
@@ -313,7 +333,12 @@ export function getCurrentBranch(repoPath: string): string | null {
   throw gitFailure(['symbolic-ref', '--quiet', '--short', 'HEAD'], result);
 }
 
-export function getRepoStatus(repoPath: string, name: string, role: RepoRole, expectedBranch: string | null): RepoStatus {
+export function getRepoStatus(
+  repoPath: string,
+  name: string,
+  role: RepoRole,
+  expectedBranch: string | null,
+): RepoStatus {
   const absolutePath = path.resolve(repoPath);
   try {
     statSync(absolutePath);

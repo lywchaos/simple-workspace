@@ -36,7 +36,10 @@ test('registry ids are full sha256 of mainRepoRoot NUL task and upsert is idempo
   upsertRegistryEntry(entry, env);
   upsertRegistryEntry(entry, env);
   assert.deepEqual(readRegistry(env).workspaces, [entry]);
-  assert.deepEqual(readdirSync(path.dirname(getRegistryPath(env))).filter((name) => name.includes('.tmp')), []);
+  assert.deepEqual(
+    readdirSync(path.dirname(getRegistryPath(env))).filter((name) => name.includes('.tmp')),
+    [],
+  );
 });
 
 test('registry rejects corrupt JSON and invalid schema', (t) => {
@@ -68,10 +71,7 @@ test('registry upsert rejects path and id conflicts without overwriting', (t) =>
   const env = { SIMPLE_WORKSPACE_HOME: path.join(base, 'home') };
   const entry = makeRegistryEntry(path.join(base, 'main'), 'auth', path.join(base, 'workspaces', 'auth'));
   upsertRegistryEntry(entry, env);
-  expectCode(
-    () => upsertRegistryEntry({ ...entry, path: path.join(base, 'other') }, env),
-    'invalid_state',
-  );
+  expectCode(() => upsertRegistryEntry({ ...entry, path: path.join(base, 'other') }, env), 'invalid_state');
   expectCode(
     () => upsertRegistryEntry(makeRegistryEntry(path.join(base, 'other-main'), 'auth', entry.path), env),
     'invalid_state',

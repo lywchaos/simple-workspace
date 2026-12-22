@@ -64,8 +64,32 @@ sw cancel auth
 
 ## 开发
 
+安装开发依赖：
+
 ```bash
-npm test
+npm install
+```
+
+提交前运行完整检查：
+
+```bash
+npm run check
+```
+
+也可以分别运行：
+
+```bash
+npm run format    # 格式化 src、test、根目录 JSON 与 JS 文件
+npm run lint      # 运行 ESLint
+npm run typecheck # 运行 TypeScript 严格类型检查
+npm test          # 运行 Node.js 内置测试
+```
+
+需要自动修复 lint 问题时，运行 `npm run lint:fix`。格式化不处理 Markdown、`docs/`、`issues/` 与 `.agents/`。
+
+以下为手动检查 CLI：
+
+```bash
 node src/cli.ts --help
 ```
 

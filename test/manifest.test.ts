@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -8,6 +17,7 @@ import {
   addRepoToManifest,
   getManifestPath,
   initManifest,
+  isValidBranchName,
   readManifest,
   resolveWorkspaceRoot,
   validateManifest,
@@ -50,6 +60,18 @@ test('add appends a repo, preserves optional ref, and rejects duplicates', (t) =
   assert.deepEqual(readManifest(mainRoot), manifest);
 });
 
+test('branch names reject Git metacharacters and control characters', () => {
+  const invalidRefs = ['[', '\\', ':', '~', '^', '?', '*', ' ', '\0', '\t', '\x1f', '\x7f'];
+  for (const ref of invalidRefs) {
+    assert.equal(isValidBranchName(ref), false, `expected ${JSON.stringify(ref)} to be rejected`);
+  }
+
+  const validRefs = ['main', 'feature/new-view', 'release_1.2', ']', 'feature/fix]'];
+  for (const ref of validRefs) {
+    assert.equal(isValidBranchName(ref), true, `expected ${JSON.stringify(ref)} to be accepted`);
+  }
+});
+
 test('manifest validation rejects unknown fields and invalid values', (t) => {
   const mainRoot = mkdtempSync(path.join(tmpdir(), 'sw manifest '));
   t.after(() => rmSync(mainRoot, { recursive: true, force: true }));
@@ -76,7 +98,13 @@ test('manifest validation rejects unknown fields and invalid values', (t) => {
     { version: 1, repos: [{ name: 'api', url: '../bad\0repo' }] },
     { version: 1, repos: [{ name: 'api', url: '../api', ref: 'bad..ref' }] },
     { version: 1, repos: [{ name: 'api', url: '../api', extra: true }] },
-    { version: 1, repos: [{ name: 'api', url: '../api' }, { name: 'api', url: '../other' }] },
+    {
+      version: 1,
+      repos: [
+        { name: 'api', url: '../api' },
+        { name: 'api', url: '../other' },
+      ],
+    },
   ];
   for (const value of invalidValues) expectCode(() => validateManifest(value, mainRoot), 'invalid_manifest');
 });
@@ -98,10 +126,7 @@ test('workspaceRoot is checked after realpath resolution', (t) => {
     validateManifest({ version: 1, workspaceRoot: '../outside/workspaces', repos: [] }, mainRoot).workspaceRoot,
     '../outside/workspaces',
   );
-  assert.equal(
-    resolveWorkspaceRoot(mainRoot, '../outside/workspaces'),
-    path.join(realpathSync(outside), 'workspaces'),
-  );
+  assert.equal(resolveWorkspaceRoot(mainRoot, '../outside/workspaces'), path.join(realpathSync(outside), 'workspaces'));
 });
 
 test('read and write failures use stable error codes and atomic writes leave no temp file', (t) => {
@@ -110,7 +135,10 @@ test('read and write failures use stable error codes and atomic writes leave no 
   expectCode(() => readManifest(mainRoot), 'manifest_not_found');
   const manifestPath = getManifestPath(mainRoot);
   writeManifest(mainRoot, { version: 1, workspaceRoot: '../simple-workspaces', repos: [] });
-  assert.deepEqual(readdirSync(mainRoot).filter((name) => name.includes('.tmp')), []);
+  assert.deepEqual(
+    readdirSync(mainRoot).filter((name) => name.includes('.tmp')),
+    [],
+  );
 
   writeFileSync(manifestPath, '{broken', 'utf8');
   expectCode(() => readManifest(mainRoot), 'invalid_manifest');
