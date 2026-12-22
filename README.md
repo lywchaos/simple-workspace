@@ -79,10 +79,13 @@ npm run check
 也可以分别运行：
 
 ```bash
-npm run format    # 格式化 src、test、根目录 JSON 与 JS 文件
-npm run lint      # 运行 ESLint
-npm run typecheck # 运行 TypeScript 严格类型检查
-npm test          # 运行 Node.js 内置测试
+npm run format          # 格式化 src、test、根目录 JSON 与 JS 文件
+npm run lint            # 运行 ESLint
+npm run typecheck       # 运行 TypeScript 严格类型检查
+npm run test:unit       # 纯函数测试，无文件系统、Git 或子进程
+npm run test:integration # 真实临时 Git/FS 组件测试，不启动 CLI
+npm run test:e2e        # 关键 CLI 用户旅程
+npm test                # 按 unit、integration、E2E 顺序运行全部测试
 ```
 
 需要自动修复 lint 问题时，运行 `npm run lint:fix`。格式化不处理 Markdown、`docs/`、`issues/` 与 `.agents/`。
